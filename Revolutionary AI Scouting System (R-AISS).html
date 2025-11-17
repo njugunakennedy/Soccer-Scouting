@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>360º Midfield Remedial Recruitment (R-AISS)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Load Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, where, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        // EXPOSED: appId is now attached to window for use in the main script block.
+        window.appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        if (Object.keys(firebaseConfig).length > 0) {
+            const app = initializeApp(firebaseConfig);
+            window.db = getFirestore(app);
+            window.auth = getAuth(app);
+            setLogLevel('debug'); // Enable Firestore logs
+
+            // FIX: Expose necessary Firestore functions to the global scope (window) 
+            // so they can be called from the non-module script block below.
+            window.doc = doc;
+            window.setDoc = setDoc;
+            window.onSnapshot = onSnapshot;
+            window.collection = collection;
+            window.query = query;
+            window.where = where;
+            window.addDoc = addDoc;
+
+            onAuthStateChanged(window.auth, async (user) => {
+                if (user) {
+                    console.log("Firebase Auth State Changed: Logged in.", user.uid);
+                    window.userId = user.uid;
+                    // Load data upon auth completion
+                    loadTeamDNA();
+                    // Note: This needs to be called after player list is populated in window.onload
+                } else {
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(window.auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(window.auth);
+                        }
+                    } catch (error) {
+                        console.error("Firebase Auth Error:", error);
+                    }
+                }
+            });
+        } else {
+             console.warn("Firebase configuration not found. Running in offline mode.");
+        }
+    </script>
+    <style>
+        /* DARK THEME STYLES */
+        :root {
+            --slate-950: #020617;
+            --slate-900: #0f172a;
+            --slate-800: #1e293b;
+            --slate-700: #334155;
+            --indigo-500: #6366f1;
+            --emerald-500: #10b981;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: radial-gradient(circle at top, rgba(79, 70, 229, 0.25), transparent 55%),
+                        linear-gradient(135deg, #020617 0%, #0f172a 45%, #111827 100%);
+            color: #f1f5f9; /* Slate 100 */
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image: linear-gradient(120deg, rgba(99, 102, 241, 0.08) 0%, transparent 35%),
+                              url('data:image/svg+xml,%3Csvg width="400" height="400" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"%3E%3Cdefs%3E%3Cpattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"%3E%3Cpath d="M 40 0 L 0 0 0 40" fill="none" stroke="%231e293b" stroke-width="1"/%3E%3C/pattern%3E%3C/defs%3E%3Crect width="400" height="400" fill="url(%23grid)"/%3E%3C/svg%3E');
+            opacity: 0.15;
+            pointer-events: none;
+            z-index: -2;
+        }
+
+        #app-shell {
+            backdrop-filter: blur(18px);
+            background: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(99, 102, 241, 0.15);
+        }
+        
+        .bg-white {
+            background-color: #1e293b; /* Slate 800 */
+        }
+        
+        .shadow-2xl {
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Column 1: DNA Profiler */
+        .bg-gray-50 {
+            background-color: #1e293b; /* Slate 800 for contrast */
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.4);
+        }
+        
+        .text-indigo-700 {
+            color: #6366f1; /* Indigo 500 */
+        }
+        .text-gray-700 {
+            color: #cbd5e1; /* Slate 300 */
+        }
+        .text-gray-600 {
+            color: #94a3b8; /* Slate 400 */
+        }
+        .text-gray-500 {
+            color: #64748b; /* Slate 500 */
+        }
+
+        /* Sliders */
+        .w-full.h-2.bg-indigo-200 {
+            background-color: #334155; /* Slate 700 */
+        }
+
+        /* Buttons */
+        .bg-green-500 {
+            background-color: #10b981; /* Emerald 500 */
+        }
+        .hover\:bg-green-600:hover {
+            background-color: #059669; /* Emerald 600 */
+        }
+
+        /* Column 2: Player Stats */
+        .bg-indigo-50 {
+            background-color: #3730a3; /* Indigo 700 / dark blue */
+            border: 1px solid #4f46e5; /* Indigo 600 */
+        }
+        .text-indigo-800 {
+            color: #e0e7ff; /* Indigo 100 */
+        }
+        
+        /* Select Input */
+        select, textarea, input[type="text"] {
+            background-color: #334155; /* Slate 700 */
+            color: #f1f5f9;
+            border: 1px solid #475569; /* Slate 600 */
+        }
+        select:focus, textarea:focus, input[type="text"]:focus {
+            border-color: #6366f1; /* Indigo 500 */
+            box-shadow: 0 0 0 1px #6366f1;
+        }
+
+        /* Suitability Card */
+        .bg-indigo-600 {
+            background-color: #4f46e5; /* Indigo 600 */
+        }
+        .bg-green-600 { background-color: #10b981; } /* Emerald */
+        .bg-yellow-600 { background-color: #f59e0b; } /* Amber */
+        .bg-red-600 { background-color: #ef4444; } /* Red */
+        .text-indigo-200 {
+            color: #c7d2fe;
+        }
+        
+        /* Chart Background */
+        .mt-8.bg-white {
+            background-color: #1e293b; /* Dark Chart Background */
+        }
+
+        /* Column 3: Tagging/Report */
+        .bg-gray-100 {
+            background-color: #334155; /* Dark Tag List Background */
+            border-color: #475569;
+        }
+        .bg-yellow-50 {
+            background-color: #4a331c; /* Darker yellow for tagging input */
+            border-color: #92400e;
+        }
+        .text-yellow-800 {
+            color: #fcd34d; /* Yellow 300 */
+        }
+        .bg-yellow-200 {
+            background-color: #a16207;
+            color: #fde68a;
+        }
+        .bg-yellow-500 {
+            background-color: #f59e0b;
+        }
+        .hover\:bg-yellow-600:hover {
+            background-color: #d97706;
+        }
+        
+        /* AI Report Output */
+        .bg-indigo-50 {
+            background-color: #3730a3; /* Darker report background */
+            border-color: #6366f1;
+        }
+        .text-gray-500.italic {
+            color: #94a3b8;
+        }
+        
+        /* Logged Tags */
+        .bg-indigo-100 {
+            background-color: #3730a3;
+            color: #e0e7ff;
+        }
+        .text-indigo-600 {
+            color: #a5b4fc;
+        }
+        .hover\:bg-gray-200:hover {
+            background-color: #334155;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(30, 41, 59, 0.95); /* Darker overlay */
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 50;
+        }
+        .loading-spinner {
+            border: 4px solid #334155;
+            border-top: 4px solid #6366f1;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Tag Buttons Custom Style */
+        .tag-button {
+            padding: 8px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            border-radius: 9999px; /* Pill shape */
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            border: 2px solid transparent;
+        }
+        .tag-button.active {
+            background-color: #6366f1 !important; /* Indigo 500 */
+            color: #fff !important;
+            border-color: #4f46e5;
+        }
+
+        /* Custom styles for pitch tagging */
+        .pitch-tagger {
+            position: relative; 
+            max-height: 250px;
+        }
+        .pitch-zone {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 0.75rem; /* text-xs */
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            border: 2px solid transparent; 
+        }
+        .pitch-zone.active {
+            background-color: rgba(253, 230, 138, 0.7) !important; /* Amber-yellow for active selection */
+            color: #1e293b; /* Dark text */
+            border-color: #fcd34d;
+        }
+
+        /* View Tabs Styling */
+        .tab-button {
+            padding: 14px 24px;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+            color: #94a3b8; /* Slate 400 */
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .tab-button:hover {
+            color: #f8fafc;
+            background-color: rgba(99, 102, 241, 0.08);
+        }
+        .tab-button.active {
+            color: #6366f1; /* Indigo 500 */
+            border-bottom-color: #6366f1;
+            background-color: rgba(99, 102, 241, 0.12);
+        }
+
+        .experience-toolbar {
+            background: rgba(15, 23, 42, 0.85);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        }
+
+        .hud-chip {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 16px;
+            padding: 14px 18px;
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+        .hud-chip:hover {
+            border-color: rgba(99, 102, 241, 0.5);
+            transform: translateY(-2px);
+        }
+        .hud-label {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #94a3b8;
+        }
+        .hud-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #e2e8f0;
+        }
+        .hud-status {
+            font-size: 0.95rem;
+            color: #a5b4fc;
+        }
+        .hud-status.flash {
+            animation: pulse 0.8s ease;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        .quick-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.65rem 1.4rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #e2e8f0;
+            background: rgba(51, 65, 85, 0.6);
+            transition: all 0.2s ease;
+        }
+        .quick-action:hover {
+            border-color: rgba(99, 102, 241, 0.8);
+            color: white;
+            transform: translateY(-1px);
+            background: rgba(99, 102, 241, 0.25);
+        }
+        .quick-action.primary {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            border: none;
+        }
+        .quick-action.warning {
+            background: linear-gradient(135deg, #f97316, #ef4444);
+            border: none;
+        }
+        
+        /* Shortlist Styles */
+        .shortlist-table th {
+            cursor: pointer;
+            user-select: none;
+            padding: 12px 8px;
+            background-color: #334155;
+            color: #cbd5e1;
+            text-align: left;
+        }
+        .shortlist-table tr:hover {
+            background-color: #1e293b;
+        }
+        .shortlist-table td {
+            padding: 8px;
+        }
+        
+        /* Executive Summary Style */
+        .executive-summary {
+            border: 2px solid #10b981; /* Emerald border */
+            background-color: #10b9811a; /* Very light transparent green */
+        }
+
+    </style>
+</head>
+<body class="bg-gray-900 min-h-screen p-4 sm:p-8 font-inter">
+
+    <div id="app-shell" class="max-w-7xl mx-auto bg-gray-800/60 rounded-2xl shadow-2xl overflow-hidden border border-white/5">
+        <header class="bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-500 p-6 sm:p-10 text-white shadow-lg relative">
+            <div class="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.4),_transparent_60%)] pointer-events-none"></div>
+            <div class="relative z-10">
+                <p class="text-xs uppercase tracking-[0.4em] text-white/70 mb-3">R-AISS mission control</p>
+                <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">360º Midfield Remedial Recruitment (R-AISS)</h1>
+                <p class="mt-2 text-indigo-100 text-base">Purpose-built cockpit for diagnosing midfield problems, comparing candidates, and actioning qualitative intel in one view.</p>
+                <p id="auth-status" class="text-sm mt-4 text-indigo-50/90">Authentication Status: Initializing...</p>
+            </div>
+        </header>
+
+        <section class="experience-toolbar px-6 sm:px-10 py-6 flex flex-col gap-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article class="hud-chip">
+                    <p class="hud-label">DNA Target (xT / Prog / Press)</p>
+                    <p class="hud-value" id="hud-dna">5 / 5 / 5</p>
+                </article>
+                <article class="hud-chip">
+                    <p class="hud-label">Active Player Context</p>
+                    <p class="hud-value text-emerald-300" id="hud-player">Awaiting selection</p>
+                </article>
+                <article class="hud-chip">
+                    <p class="hud-label">Qualitative Tags in Session</p>
+                    <p class="hud-value text-yellow-300" id="hud-tags">0</p>
+                </article>
+            </div>
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <p class="hud-status" id="hud-status">Ready for mission directives.</p>
+                <div class="flex flex-wrap gap-3">
+                    <button class="quick-action" onclick="refreshPlayerData()">⟳ Refresh dashboard</button>
+                    <button class="quick-action primary" onclick="exportCurrentView()">⤓ Export executive snapshot</button>
+                    <button class="quick-action warning" onclick="resetInterface()">⌫ Reset selections</button>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Navigation Tabs -->
+        <div class="flex border-b border-gray-700 bg-gray-900/30 backdrop-blur">
+            <button class="tab-button active" onclick="switchView('analysis-view')">Scouting Analysis</button>
+            <button class="tab-button" onclick="switchView('comparison-view')">Player Comparison Mode</button>
+            <button class="tab-button" onclick="switchView('qualitative-insights-view')">Qualitative Insights</button>
+            <button class="tab-button" onclick="switchView('shortlist-view')">Dynamic Shortlist</button>
+        </div>
+
+        <!-- ANALYSIS VIEW (Current Content) -->
+        <div id="analysis-view" class="view-content block">
+            <main class="grid lg:grid-cols-3 gap-8 p-6 sm:p-10">
+
+                <!-- EXECUTIVE SUMMARY -->
+                <div class="lg:col-span-3 executive-summary p-4 rounded-xl shadow-md mb-4 bg-slate-900/70 border border-emerald-500/40">
+                    <h3 class="text-xl font-bold text-green-400 mb-2">EXECUTIVE SUMMARY: Candidate Solution</h3>
+                    <p id="executive-summary-text" class="text-gray-300 italic">
+                        Select a player and define your struggle diagnosis to generate a one-sentence summary of this player's suitability as a midfield solution.
+                    </p>
+                </div>
+                
+                <!-- COLUMN 1: TEAM DNA PROFILER -->
+                <div class="lg:col-span-1 bg-slate-900/70 border border-white/5 p-6 rounded-2xl shadow-inner h-full backdrop-blur">
+                    <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">1. Team DNA Profiler</h2>
+                    <p class="text-sm text-gray-600 mb-6">Define your club's ideal tactical need for a Midfielder (1 = Low Demand, 10 = Elite/Max Demand).</p>
+
+                    <!-- DNA SLIDERS -->
+                    <div id="dna-sliders" class="space-y-6">
+                        <!-- xT Target -->
+                        <div class="dna-metric">
+                            <label class="block text-gray-300 font-semibold mb-2">Expected Threat (xT) Target: <span id="xT-target-value" class="text-indigo-400 font-bold">5</span></label>
+                            <input type="range" min="1" max="10" value="5" id="xT-target" class="w-full h-2 bg-indigo-200 rounded-lg appearance-none cursor-pointer" oninput="updateDNA('xT', this.value)">
+                            <p class="text-xs text-gray-500 mt-1">Measures vision and ball progression value.</p>
+                        </div>
+
+                        <!-- Progressive Passes Target -->
+                        <div class="dna-metric">
+                            <label class="block text-gray-300 font-semibold mb-2">Progressive Passes Target: <span id="progPasses-target-value" class="text-indigo-400 font-bold">5</span></label>
+                            <input type="range" min="1" max="10" value="5" id="progPasses-target" class="w-full h-2 bg-indigo-200 rounded-lg appearance-none cursor-pointer" oninput="updateDNA('progPasses', this.value)">
+                            <p class="text-xs text-gray-500 mt-1">Measures line-breaking and vertical play.</p>
+                        </div>
+
+                        <!-- Pressing Efficiency Target -->
+                        <div class="dna-metric">
+                            <label class="block text-gray-300 font-semibold mb-2">Pressing Efficiency Target: <span id="pressing-target-value" class="text-indigo-400 font-bold">5</span></label>
+                            <input type="range" min="1" max="10" value="5" id="pressing-target" class="w-full h-2 bg-indigo-200 rounded-lg appearance-none cursor-pointer" oninput="updateDNA('pressing', this.value)">
+                            <p class="text-xs text-gray-500 mt-1">Measures defensive work rate and disruption.</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-8">
+                        <button onclick="saveTeamDNA()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md">
+                            Save Team DNA Profile
+                        </button>
+                        <p id="dna-save-status" class="text-center text-sm mt-3 h-4 text-gray-500"></p>
+                    </div>
+                </div>
+
+                <!-- COLUMN 2: PLAYER SELECTION & SUITABILITY OUTPUT -->
+                <div class="lg:col-span-1 p-6 rounded-2xl shadow-lg relative bg-slate-900/70 border border-white/5 backdrop-blur">
+                    <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">2. Player Selection & Suitability</h2>
+
+                    <!-- Player Selector -->
+                    <div class="mb-4">
+                        <label for="player-select" class="block text-gray-300 font-semibold mb-2">Select Player Target:</label>
+                        <select id="player-select" class="w-full p-3 border border-gray-600 rounded-lg shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 bg-gray-700 text-white" onchange="updateSuitability()">
+                            <option value="0">--- Select a Midfielder ---</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Midfield Diagnosis (NEW NICHE FEATURE) -->
+                    <div class="mb-6">
+                        <label for="midfield-diagnosis" class="block text-gray-300 font-semibold mb-2 text-yellow-400">Current Midfield Struggle:</label>
+                        <select id="midfield-diagnosis" class="w-full p-3 border border-gray-600 rounded-lg shadow-sm focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 bg-gray-700 text-white" onchange="updateExecutiveSummary()">
+                            <option value="General Midfield Deficiency">General Midfield Deficiency (Default)</option>
+                            <option value="Losing the Ball in Build-Up">Losing the Ball in Build-Up (Needs Press Resistance)</option>
+                            <option value="Lack of Verticality/Creativity">Lack of Verticality/Creativity (Needs xT/Prog Passes)</option>
+                            <option value="Struggling to Break Down Low Block">Struggling to Break Down Low Block (Attacking Zone Creativity)</option>
+                            <option value="Easily Overrun in Transition">Easily Overrun in Transition (Needs High Pressing/Work Rate)</option>
+                        </select>
+                    </div>
+
+
+                    <!-- Player Stats -->
+                    <div id="player-stats" class="bg-indigo-50 p-4 rounded-lg mb-6 text-sm">
+                        <p class="font-bold text-indigo-800 mb-2">Player Metrics (P90 Scale 1-10):</p>
+                        <p><strong>xT:</strong> <span id="player-xt">N/A</span></p>
+                        <p><strong>Prog. Passes:</strong> <span id="player-progPasses">N/A</span></p>
+                        <p><strong>Pressing Efficiency:</strong> <span id="player-pressing">N/A</span></p>
+                    </div>
+
+                    <!-- Suitability Score -->
+                    <div id="suitability-score-card" class="text-center p-6 rounded-xl bg-indigo-600 text-white shadow-xl transform transition duration-500 hover:scale-[1.02]">
+                        <p class="text-lg font-semibold uppercase">Overall Suitability Score</p>
+                        <div id="suitability-score" class="text-6xl font-extrabold mt-1">0.0</div>
+                        <p id="suitability-text" class="text-indigo-200 mt-1 font-medium">Select a player and define your DNA.</p>
+                    </div>
+
+                    <!-- Radar Chart (Used only for single analysis) -->
+                    <div class="mt-8 bg-white p-4 rounded-xl shadow-md">
+                        <canvas id="suitability-radar-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- COLUMN 3: AI REPORT GENERATOR AND TAGGING -->
+                <div class="lg:col-span-1 p-6 rounded-2xl shadow-lg relative bg-slate-900/70 border border-white/5 backdrop-blur">
+                    <div id="ai-loading-overlay" class="loading-overlay rounded-xl">
+                        <div class="loading-spinner"></div>
+                        <p class="mt-4 text-indigo-600 font-semibold">Generating AI Suitability Report...</p>
+                    </div>
+
+                    <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">3. Qualitative Video Tagging</h2>
+                    
+                    <!-- Video Player and Controls -->
+                    <div class="space-y-3 p-4 bg-gray-700 rounded-lg border border-gray-600 mb-6">
+                        <input type="file" id="video-file-input" accept="video/*" onchange="loadVideo(this)" class="w-full text-sm text-gray-300 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-700 file:text-white hover:file:bg-indigo-600">
+                        <video id="video-player" controls class="w-full max-h-48 rounded-md bg-black" onloadedmetadata="updateVideoStatus()" ontimeupdate="updateVideoStatus()">
+                            Your browser does not support the video tag.
+                        </video>
+                        <p id="video-status" class="text-sm text-gray-400 text-center">Load a video file to begin tagging.</p>
+                    </div>
+                    
+                    <!-- Tagging Form - NOW BUTTONS AND PITCH MAP -->
+                    <div class="space-y-3 p-4 bg-yellow-900 rounded-lg border border-yellow-700 mb-6">
+                        
+                        <div class="flex items-center justify-between mb-4">
+                            <label class="text-lg font-semibold text-yellow-300">Tag Current Time:</label>
+                            <span id="current-timestamp" class="text-xl font-mono text-yellow-100 bg-yellow-700 px-3 py-1 rounded-md">00:00</span>
+                        </div>
+
+                        <!-- Location Tagger (Pitch Map) -->
+                        <div class="pitch-tagger relative w-full mb-4 rounded-lg overflow-hidden border border-gray-600 aspect-video max-h-[150px]">
+                            <!-- Pitch Image as Background (Using pitchsmall.jpg) -->
+                            <div class="absolute inset-0 bg-cover bg-center" style="background-image: url(pitchsmall.jpg);"></div>
+                            
+                            <div id="pitch-grid" class="absolute inset-0 grid grid-cols-3 grid-rows-3 gap-0.5 p-0.5">
+                                <!-- Row 1: Attacking Third (A = Attacking) -->
+                                <button class="pitch-zone bg-indigo-500/30 hover:bg-indigo-500/50" data-zone="A-L" onclick="selectLocation('A-L', this)">A-L (TL)</button>
+                                <button class="pitch-zone bg-indigo-500/30 hover:bg-indigo-500/50" data-zone="A-C" onclick="selectLocation('A-C', this)">A-C (TC)</button>
+                                <button class="pitch-zone bg-indigo-500/30 hover:bg-indigo-500/50" data-zone="A-R" onclick="selectLocation('A-R', this)">A-R</button>
+                                
+                                <!-- Row 2: Middle Third (M = Midfield) -->
+                                <button class="pitch-zone bg-green-500/30 hover:bg-green-500/50" data-zone="M-L" onclick="selectLocation('M-L', this)">M-L</button>
+                                <button class="pitch-zone bg-green-500/30 hover:bg-green-500/50" data-zone="C" onclick="selectLocation('C', this)">C</button>
+                                <button class="pitch-zone bg-green-500/30 hover:bg-green-500/50" data-zone="M-R" onclick="selectLocation('M-R', this)">M-R</button>
+                                
+                                <!-- Row 3: Defensive Third (D = Defensive) -->
+                                <button class="pitch-zone bg-red-500/30 hover:bg-red-500/50" data-zone="D-L" onclick="selectLocation('D-L', this)">D-L (BL)</button>
+                                <button class="pitch-zone bg-red-500/30 hover:bg-red-500/50" data-zone="D-C" onclick="selectLocation('D-C', this)">D-C (BC)</button>
+                                <button class="pitch-zone bg-red-500/30 hover:bg-red-500/50" data-zone="D-R" onclick="selectLocation('D-R', this)">D-R</button>
+                            </div>
+                        </div>
+                        <p class="text-sm font-semibold text-gray-300 mb-2">Selected Zone: <span id="selected-zone-display" class="text-yellow-300">None</span></p>
+
+                        <div id="tag-buttons-container" class="flex flex-wrap gap-2 mb-4">
+                            <button class="tag-button bg-gray-700 text-gray-300 hover:bg-gray-600" onclick="selectTag('Line-Breaking Pass', this)">Line-Breaking Pass (Vision)</button>
+                            <button class="tag-button bg-gray-700 text-gray-300 hover:bg-gray-600" onclick="selectTag('Press Resistance', this)">Press Resistance (Composure)</button>
+                            <button class="tag-button bg-gray-700 text-gray-300 hover:bg-gray-600" onclick="selectTag('Aggressive Press', this)">Aggressive Press (Intensity)</button>
+                            <button class="tag-button bg-gray-700 text-gray-300 hover:bg-gray-600" onclick="selectTag('Composure Under Pressure', this)">Composure (Mental)</button>
+                            <button class="tag-button bg-gray-700 text-gray-300 hover:bg-gray-600" onclick="selectTag('Negative Off-Ball Movement', this)">Negative Off-Ball Movement (Tactical)</button>
+                            <button class="tag-button bg-gray-700 text-gray-300 hover:bg-gray-600" onclick="selectTag('Key Decision Error', this)">Key Decision Error (Technical/Mental)</button>
+                        </div>
+
+                        <textarea id="tag-note" class="w-full p-2 border border-gray-600 rounded-lg text-sm bg-gray-700 text-white" placeholder="Add specific context (e.g., 'Targeted opposition LB, minute 75')."></textarea>
+                        <button onclick="saveVideoTag()" id="log-tag-btn" class="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 rounded-lg transition duration-200 shadow-sm disabled:bg-gray-400 disabled:cursor-not-allowed">
+                            Log Time-Stamped Tag
+                        </button>
+                        <p id="tag-status" class="text-center text-xs h-4 text-gray-400"></p>
+                    </div>
+
+                    <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">4. Integrated AI Report</h2>
+
+                    <button onclick="generateAIReport()" id="generate-report-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-xl disabled:bg-gray-400 disabled:cursor-not-allowed mb-4">
+                        Generate Actionable AI Report
+                    </button>
+                    
+                    <!-- Display Logged Tags -->
+                    <div class="mb-4">
+                        <h3 class="text-lg font-semibold text-gray-300 mb-2">Logged Qualitative Observations:</h3>
+                        <div id="logged-tags-output" class="p-3 bg-gray-700 rounded-lg max-h-48 overflow-y-auto border border-gray-600">
+                            <p class="text-sm text-gray-400 italic">No tags logged for this player yet.</p>
+                        </div>
+                    </div>
+
+                    <div id="ai-report-output" class="mt-2 p-4 border border-indigo-700 rounded-lg bg-indigo-900 text-gray-100 min-h-[300px] flex-grow">
+                        <p class="text-gray-400 italic">The AI-Powered Suitability Report will appear here, detailing tactical fit, gap analysis, and training directives based on your Team DNA and **Qualitative Tags**.</p>
+                    </div>
+
+                    <div id="citation-links" class="mt-4 text-sm space-y-1"></div>
+                </div>
+            </main>
+        </div>
+
+        <!-- PLAYER COMPARISON VIEW -->
+        <div id="comparison-view" class="view-content hidden">
+            <main class="grid lg:grid-cols-3 gap-8 p-6 sm:p-10">
+                
+                <!-- COLUMN 1: COMPARISON SELECTORS -->
+                <div class="lg:col-span-1 bg-slate-900/70 border border-white/5 p-6 rounded-2xl shadow-inner h-full backdrop-blur">
+                    <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">Comparison Players</h2>
+                    <p class="text-sm text-gray-600 mb-6">Select two players to compare their advanced metrics against your saved Team DNA Target.</p>
+                    
+                    <!-- Player A Selector -->
+                    <div class="mb-6">
+                        <label for="player-select-A" class="block text-gray-300 font-semibold mb-2 text-green-400">Player A (Primary Target):</label>
+                        <select id="player-select-A" class="w-full p-3 border border-gray-600 rounded-lg shadow-sm bg-gray-700 text-white" onchange="updateComparisonChart()">
+                            <option value="0">--- Select Player A ---</option>
+                        </select>
+                    </div>
+
+                    <!-- Player B Selector -->
+                    <div class="mb-6">
+                        <label for="player-select-B" class="block text-gray-300 font-semibold mb-2 text-red-400">Player B (Alternative):</label>
+                        <select id="player-select-B" class="w-full p-3 border border-gray-600 rounded-lg shadow-sm bg-gray-700 text-white" onchange="updateComparisonChart()">
+                            <option value="0">--- Select Player B ---</option>
+                        </select>
+                    </div>
+
+                    <!-- Team DNA Display -->
+                    <div class="p-4 rounded-lg bg-indigo-900/50 border border-indigo-700">
+                        <h3 class="text-xl font-bold text-indigo-400 mb-2">Team DNA Target:</h3>
+                        <p class="text-sm text-gray-300">xT: <span id="comp-xt-target" class="font-bold">5</span></p>
+                        <p class="text-sm text-gray-300">Prog. Passes: <span id="comp-progPasses-target" class="font-bold">5</span></p>
+                        <p class="text-sm text-gray-300">Pressing Eff.: <span id="comp-pressing-target" class="font-bold">5</span></p>
+                    </div>
+                </div>
+
+                <!-- COLUMN 2 & 3: COMPARISON CHART & SUMMARIES (2-column span) -->
+                <div class="lg:col-span-2 p-6 rounded-2xl shadow-lg relative bg-slate-900/70 border border-white/5 backdrop-blur">
+                    <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">Tactical Profile Comparison</h2>
+
+                    <!-- Comparison Radar Chart -->
+                    <div class="bg-white p-4 rounded-xl shadow-md mb-8">
+                        <canvas id="comparison-radar-chart"></canvas>
+                    </div>
+                    
+                    <!-- Comparison Summary Cards -->
+                    <div class="grid md:grid-cols-2 gap-4">
+                        <div id="comp-summary-A" class="p-4 rounded-xl bg-green-900/50 border border-green-700">
+                            <h3 class="text-lg font-bold text-green-400 mb-2">Player A: <span id="comp-name-A">N/A</span></h3>
+                            <p class="text-sm">Suitability Score: <span id="comp-score-A" class="font-extrabold text-2xl">0.0</span></p>
+                            <p class="text-xs mt-2">xT: <span id="comp-xt-A">N/A</span>, Prog. Passes: <span id="comp-progPasses-A">N/A</span>, Pressing: <span id="comp-pressing-A">N/A</span></p>
+                        </div>
+                        <div id="comp-summary-B" class="p-4 rounded-xl bg-red-900/50 border border-red-700">
+                            <h3 class="text-lg font-bold text-red-400 mb-2">Player B: <span id="comp-name-B">N/A</span></h3>
+                            <p class="text-sm">Suitability Score: <span id="comp-score-B" class="font-extrabold text-2xl">0.0</span></p>
+                            <p class="text-xs mt-2">xT: <span id="comp-xt-B">N/A</span>, Prog. Passes: <span id="comp-progPasses-B">N/A</span>, Pressing: <span id="comp-pressing-B">N/A</span></p>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- QUALITATIVE INSIGHTS VIEW (Tag Frequency Analyzer) -->
+        <div id="qualitative-insights-view" class="view-content hidden">
+            <main class="p-6 sm:p-10">
+                <h2 class="text-3xl font-bold text-indigo-400 mb-6 border-b pb-2">Qualitative Insights: Tag Frequency Analysis</h2>
+                <p class="text-sm text-gray-400 mb-6">Analyze the aggregated human tagging data for the currently selected player across various video sessions to find tactical trends and spatial hot spots.</p>
+                
+                <div class="grid md:grid-cols-3 gap-6">
+                    <!-- COLUMN 1: PLAYER CONTEXT -->
+                    <div class="bg-slate-900/70 border border-white/5 p-6 rounded-2xl shadow-inner">
+                        <h3 class="text-xl font-bold text-indigo-500 mb-3">Player & Data Status</h3>
+                        <p class="text-lg font-semibold text-gray-200">Player: <span id="summary-player-name" class="text-green-400">N/A</span></p>
+                        <p class="text-sm text-gray-400 mt-2">Total Tags Logged: <span id="summary-total-tags" class="font-bold text-white">0</span></p>
+                        <p class="text-sm text-gray-400">Unique Video Sessions: <span id="summary-unique-videos" class="font-bold text-white">0</span></p>
+                        <p class="text-sm text-gray-400 mt-4">Active Team DNA (xT/Prog/Press): <span id="summary-dna-status" class="font-bold text-indigo-400">5/5/5</span></p>
+                    </div>
+
+                    <!-- COLUMN 2: TAG RATION ANALYSIS -->
+                    <div class="bg-slate-900/70 border border-white/5 p-6 rounded-2xl shadow-inner">
+                        <h3 class="text-xl font-bold text-indigo-500 mb-3">Positive/Negative Ratio</h3>
+                        <div id="summary-positive-ratio" class="text-2xl font-extrabold text-white">N/A</div>
+                        <p id="summary-ratio-breakdown" class="text-sm text-gray-400 mt-2">Breakdown: 0 Positive, 0 Negative, 0 Neutral.</p>
+                        <p class="text-xs text-gray-500 mt-4">Note: Positive tags include Vision, Press Resistance, etc. Negative tags include Off-Ball Movement errors and Key Decision errors.</p>
+                    </div>
+
+                    <!-- COLUMN 3: ZONE HOTSPOTS -->
+                    <div class="bg-slate-900/70 border border-white/5 p-6 rounded-2xl shadow-inner">
+                        <h3 class="text-xl font-bold text-indigo-500 mb-3">Top 3 Positional Hotspots</h3>
+                        <div id="summary-hotspots" class="space-y-1">
+                            <p class="text-sm text-gray-400">No data available.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-8">
+                    <h3 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">Tag Type Frequency</h3>
+                    <div id="summary-tag-type-frequency" class="bg-slate-900/70 border border-white/5 p-4 rounded-2xl">
+                         <p class="text-gray-400">No tags to display.</p>
+                    </div>
+                </div>
+            </main>
+        </div>
+        
+        <!-- DYNAMIC SHORTLIST VIEW -->
+        <div id="shortlist-view" class="view-content hidden">
+            <main class="p-6 sm:p-10">
+                <h2 class="text-3xl font-bold text-indigo-400 mb-6 border-b pb-2">Dynamic Shortlist: Global Ranking</h2>
+                <p class="text-sm text-gray-400 mb-6">All candidates ranked by their **Suitability Score** against your current Team DNA profile. Click column headers to sort.</p>
+
+                <div class="mb-4 p-4 rounded-lg bg-indigo-900/50 border border-indigo-700">
+                    <h3 class="text-xl font-bold text-indigo-400">Current DNA Target:</h3>
+                    <p class="text-sm text-gray-300">xT: <span id="list-xt-target" class="font-bold">5</span>, Prog. Passes: <span id="list-progPasses-target" class="font-bold">5</span>, Pressing Eff.: <span id="list-pressing-target" class="font-bold">5</span></p>
+                </div>
+
+                <div class="overflow-x-auto bg-slate-900/70 border border-white/5 rounded-2xl shadow-xl">
+                    <table class="min-w-full divide-y divide-gray-600 shortlist-table">
+                        <thead>
+                            <tr>
+                                <th onclick="sortShortlist('name')" class="rounded-tl-lg">Player <span class="sort-icon" id="sort-name"></span></th>
+                                <th onclick="sortShortlist('suitability')" class="text-green-400">Suitability Score <span class="sort-icon" id="sort-suitability">▼</span></th>
+                                <th onclick="sortShortlist('xT')">xT/90 <span class="sort-icon" id="sort-xT"></span></th>
+                                <th onclick="sortShortlist('progPasses')">Prog. Passes <span class="sort-icon" id="sort-progPasses"></span></th>
+                                <th onclick="sortShortlist('pressing')" class="rounded-tr-lg">Pressing Eff. <span class="sort-icon" id="sort-pressing"></span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="shortlist-table-body" class="divide-y divide-gray-600">
+                            <!-- Rows injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script>
+        // --- 0. Global Variables and Initial Data ---
+        let radarChartInstance = null;
+        let comparisonChartInstance = null; // Dedicated chart instance for comparison view
+        let db, auth, userId; 
+        let teamDNA = { xT: 5, progPasses: 5, pressing: 5 };
+        let currentVideoTags = []; // Tags for the currently selected player
+        let currentVideoName = "No Video Loaded"; 
+        let selectedTagType = ""; 
+        let selectedLocationZone = ""; 
+        let currentView = 'analysis-view'; 
+        let currentSort = { column: 'suitability', direction: 'desc' }; // Default sort for shortlist
+        let currentPlayerName = 'Awaiting selection';
+        const localTagStore = {};
+        
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const TAGS_COLLECTION = 'r_aiss_video_tags';
+
+        // Define which tags are positive for the qualitative analysis
+        const POSITIVE_TAGS = ['Line-Breaking Pass', 'Press Resistance', 'Aggressive Press', 'Composure Under Pressure'];
+
+        // Sample Player Data (Simulating a complex data feed)
+        const samplePlayers = [
+            { id: 1, name: "Bruno Fernandes (Deep Creator)", xT: 8.5, progPasses: 9.0, pressing: 6.0 },
+            { id: 2, name: "N'Golo Kanté (Pressing Machine)", xT: 5.5, progPasses: 4.5, pressing: 9.5 },
+            { id: 3, name: "Rodri (Control Midfielder)", xT: 7.0, progPasses: 8.0, pressing: 7.5 },
+            { id: 4, name: "Fred (Volume Midfielder)", xT: 6.0, progPasses: 5.5, pressing: 8.5 },
+            { id: 5, name: "Luka Modric (Veteran Playmaker)", xT: 9.0, progPasses: 8.5, pressing: 4.0 },
+            { id: 6, name: "Kevin De Bruyne (Elite Vision)", xT: 9.5, progPasses: 9.5, pressing: 5.0 }
+        ];
+
+        // --- Utility Functions ---
+        function formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            const remainingSeconds = Math.floor(seconds % 60);
+            return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+        }
+
+        function refreshHUD(statusMessage = null) {
+            const dnaEl = document.getElementById('hud-dna');
+            if (dnaEl) {
+                dnaEl.textContent = `${teamDNA.xT} / ${teamDNA.progPasses} / ${teamDNA.pressing}`;
+            }
+
+            const playerEl = document.getElementById('hud-player');
+            if (playerEl) {
+                playerEl.textContent = currentPlayerName || 'Awaiting selection';
+            }
+
+            const tagsEl = document.getElementById('hud-tags');
+            if (tagsEl) {
+                tagsEl.textContent = currentVideoTags.length;
+            }
+
+            if (statusMessage) {
+                setHUDStatus(statusMessage);
+            }
+        }
+
+        function setHUDStatus(message) {
+            const statusEl = document.getElementById('hud-status');
+            if (!statusEl) return;
+            statusEl.textContent = message;
+            statusEl.classList.remove('flash');
+            void statusEl.offsetWidth; // restart animation
+            statusEl.classList.add('flash');
+        }
+
+        function refreshPlayerData() {
+            updateSuitability();
+            updateComparisonChart();
+            updateShortlistView();
+            refreshHUD('Dashboard refreshed with latest metrics.');
+        }
+
+        function cacheLocalTag(playerId, tagData) {
+            if (!playerId) return;
+            if (!localTagStore[playerId]) {
+                localTagStore[playerId] = [];
+            }
+            localTagStore[playerId].push({ ...tagData });
+        }
+
+        function getLocalTags(playerId) {
+            return playerId && localTagStore[playerId] ? [...localTagStore[playerId]] : [];
+        }
+
+        function renderTagsList(container, tags) {
+            if (!container) return;
+            container.innerHTML = '';
+            if (!tags || tags.length === 0) {
+                container.innerHTML = '<p class="text-sm text-gray-400 italic">No tags logged for this player yet.</p>';
+                return;
+            }
+
+            const sorted = [...tags].sort((a, b) => parseFloat(b.timeSeconds || 0) - parseFloat(a.timeSeconds || 0));
+            sorted.forEach(tag => {
+                const tagEl = document.createElement('div');
+                tagEl.className = 'p-2 border-b border-gray-600 last:border-b-0 cursor-pointer hover:bg-gray-600 transition duration-150';
+                tagEl.setAttribute('data-time', tag.timeSeconds);
+                tagEl.onclick = function() {
+                    const videoPlayer = document.getElementById('video-player');
+                    if (videoPlayer && this.getAttribute('data-time')) {
+                        videoPlayer.currentTime = parseFloat(this.getAttribute('data-time'));
+                        videoPlayer.play();
+                    }
+                };
+                tagEl.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-mono text-indigo-400 inline-block bg-indigo-700 px-2 rounded">${tag.formattedTime || '00:00'} [${tag.tagType}]</p>
+                        <p class="text-xs font-mono text-yellow-300 inline-block bg-yellow-800 px-2 rounded-full">Zone: ${tag.locationZone || 'N/A'}</p>
+                    </div>
+                    <span class="text-sm font-semibold text-gray-200 ml-2 block mt-1">${tag.videoName || 'Session'}</span>
+                    <p class="text-xs text-gray-400 italic mt-1">${tag.note || ''}</p>
+                `;
+                container.appendChild(tagEl);
+            });
+        }
+
+        async function exportCurrentView() {
+            const container = document.getElementById('app-shell');
+            if (!container) return;
+            setHUDStatus('Preparing executive snapshot...');
+            try {
+                const canvas = await html2canvas(container, { backgroundColor: '#0f172a', scale: 1.4 });
+                const link = document.createElement('a');
+                link.href = canvas.toDataURL('image/png');
+                link.download = `r-aiss-dashboard-${Date.now()}.png`;
+                link.click();
+                setHUDStatus('Snapshot exported. Share with decision makers.');
+            } catch (error) {
+                console.error('Snapshot export failed:', error);
+                setHUDStatus('Snapshot failed — try again.');
+            }
+        }
+
+        function resetInterface() {
+            const selectors = ['player-select', 'player-select-A', 'player-select-B'];
+            selectors.forEach(id => {
+                const select = document.getElementById(id);
+                if (select) select.value = '0';
+            });
+
+            const diagnosis = document.getElementById('midfield-diagnosis');
+            if (diagnosis) diagnosis.selectedIndex = 0;
+
+            ['xT', 'progPasses', 'pressing'].forEach(metric => {
+                const slider = document.getElementById(`${metric}-target`);
+                if (slider) slider.value = 5;
+                updateDNA(metric, 5);
+            });
+
+            currentVideoTags = [];
+            currentPlayerName = 'Awaiting selection';
+
+            const tagNote = document.getElementById('tag-note');
+            if (tagNote) tagNote.value = '';
+
+            const tagsOutput = document.getElementById('logged-tags-output');
+            if (tagsOutput) {
+                tagsOutput.innerHTML = '<p class="text-sm text-gray-400 italic">No tags logged for this player yet.</p>';
+            }
+
+            updateSuitability();
+            updateComparisonChart();
+            updateShortlistView();
+            refreshHUD('Dashboard reset. Use Delete key to clear inline fields.');
+        }
+
+        function loadVideo(input) {
+            const videoPlayer = document.getElementById('video-player');
+            const file = input.files[0];
+            if (file) {
+                currentVideoName = file.name;
+                videoPlayer.src = URL.createObjectURL(file);
+                videoPlayer.load();
+                videoPlayer.onloadedmetadata = updateVideoStatus;
+                
+                // Clear and reload tags whenever a new video is loaded
+                const selectedPlayerId = document.getElementById('player-select').value;
+                loadVideoTags(selectedPlayerId);
+            }
+        }
+        
+        function updateVideoStatus() {
+            const videoPlayer = document.getElementById('video-player');
+            const statusEl = document.getElementById('video-status');
+            const timestampEl = document.getElementById('current-timestamp');
+            
+            if (videoPlayer.readyState >= 2) {
+                const duration = formatTime(videoPlayer.duration);
+                const current = formatTime(videoPlayer.currentTime);
+                statusEl.textContent = `${currentVideoName} | Duration: ${duration}`;
+                timestampEl.textContent = current;
+            } else {
+                 statusEl.textContent = `${currentVideoName} | Loading metadata...`;
+            }
+        }
+        
+        /** Handles the view switching between views and triggers necessary updates. */
+        function switchView(viewId) {
+            currentView = viewId;
+            document.querySelectorAll('.view-content').forEach(view => {
+                view.style.display = 'none';
+            });
+            document.getElementById(viewId).style.display = 'block';
+
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.currentTarget.classList.add('active');
+
+            // Force chart redraw or data calculation
+            if (viewId === 'comparison-view') {
+                updateComparisonChart();
+            } else if (viewId === 'shortlist-view') {
+                updateShortlistView();
+            } else if (viewId === 'qualitative-insights-view') {
+                // Get the player ID from the analysis view to ensure context is maintained
+                const selectedPlayerId = document.getElementById('player-select').value;
+                const player = samplePlayers.find(p => p.id == selectedPlayerId);
+                // Call load tags just in case, then analyze
+                loadVideoTags(selectedPlayerId, true); 
+            } else { // analysis-view
+                updateSuitability();
+            }
+        }
+
+
+        /** Calculates the Suitability Score (0-10) for a given player against the Team DNA */
+        function calculateSuitability(player) {
+            // Guard against undefined player when initial select value is 0
+            if (!player) return 0.0;
+            
+            const target = teamDNA;
+            const playerVector = [player.xT, player.progPasses, player.pressing];
+            const targetVector = [target.xT, target.progPasses, target.pressing];
+
+            // Gap = Sum of Squared Differences
+            const gapSquared = (playerVector[0] - targetVector[0]) ** 2 +
+                               (playerVector[1] - targetVector[1]) ** 2 +
+                               (playerVector[2] - targetVector[2]) ** 2;
+
+            // Normalize Gap (Max possible gap squared is 3 * (10-1)^2 = 243)
+            const maxGapSquared = 3 * (10 - 1) ** 2; 
+            const normalizedGap = Math.sqrt(gapSquared) / Math.sqrt(maxGapSquared); 
+            return (10 * (1 - normalizedGap)); 
+        }
+
+        // --- 1. Firebase/Firestore Functions ---
+
+        /** Updates the status text and loads player options. */
+        window.onload = function() {
+            const playerSelects = document.querySelectorAll('#player-select, #player-select-A, #player-select-B');
+            playerSelects.forEach(select => {
+                samplePlayers.forEach(player => {
+                    const option = document.createElement('option');
+                    option.value = player.id;
+                    option.textContent = player.name;
+                    select.appendChild(option);
+                });
+            });
+            
+            // Initial call to update views to ensure charts are drawn (even with null data)
+            updateSuitability(); 
+            updateComparisonChart(); 
+            updateShortlistView();
+            updateExecutiveSummary(); // Initial call for Executive Summary
+            refreshHUD();
+            
+            // Check if Firebase is initialized and update status
+            const checkAuth = setInterval(() => {
+                const authStatus = document.getElementById('auth-status');
+                if (window.userId) {
+                    authStatus.textContent = `Authenticated User ID: ${window.userId.substring(0, 8)}... (Data persisted to Firestore)`;
+                    clearInterval(checkAuth);
+                } else if (authStatus.textContent.includes("Initializing...")) {
+                     authStatus.textContent = "Authentication Status: Signing in anonymously...";
+                }
+            }, 500);
+        };
+
+        /** Saves the current Team DNA profile to Firestore. */
+        async function saveTeamDNA() {
+            if (!window.db || !window.userId) {
+                console.error("Firestore or User ID is not available.");
+                document.getElementById('dna-save-status').textContent = "Error: Authentication pending.";
+                return;
+            }
+            const statusEl = document.getElementById('dna-save-status');
+            const dnaRef = window.doc(window.db, `artifacts/${window.appId}/users/${window.userId}/r_aiss_dna/profile`);
+            try {
+                await window.setDoc(dnaRef, teamDNA, { merge: true });
+                statusEl.textContent = "DNA Profile Saved Successfully!";
+                updateComparisonChart(); // Update comparison view to reflect new DNA target
+                updateShortlistView(); // Update shortlist view
+                refreshHUD('DNA saved to cloud.');
+            } catch (e) {
+                console.error("Error saving DNA:", e);
+                statusEl.textContent = "Error saving DNA. See console for details.";
+                setHUDStatus('DNA save failed — check console.');
+            } finally {
+                setTimeout(() => statusEl.textContent = '', 3000);
+            }
+        }
+
+        /** Loads the Team DNA profile from Firestore. */
+        function loadTeamDNA() {
+            if (!window.db || !window.userId) return;
+
+            const dnaRef = window.doc(window.db, `artifacts/${window.appId}/users/${window.userId}/r_aiss_dna/profile`);
+
+            window.onSnapshot(dnaRef, (docSnapshot) => {
+                if (docSnapshot.exists()) {
+                    teamDNA = docSnapshot.data();
+                    console.log("Team DNA loaded from Firestore:", teamDNA);
+                    
+                    // Update DNA sliders in Analysis View
+                    document.getElementById('xT-target').value = teamDNA.xT;
+                    document.getElementById('progPasses-target').value = teamDNA.progPasses;
+                    document.getElementById('pressing-target').value = teamDNA.pressing;
+                    document.getElementById('xT-target-value').textContent = teamDNA.xT;
+                    document.getElementById('progPasses-target-value').textContent = teamDNA.progPasses;
+                    document.getElementById('pressing-target-value').textContent = teamDNA.pressing;
+
+                    // Update DNA display in Comparison View
+                    document.getElementById('comp-xt-target').textContent = teamDNA.xT;
+                    document.getElementById('comp-progPasses-target').textContent = teamDNA.progPasses;
+                    document.getElementById('comp-pressing-target').textContent = teamDNA.pressing;
+                    
+                    // Update DNA display in Shortlist View
+                    document.getElementById('list-xt-target').textContent = teamDNA.xT;
+                    document.getElementById('list-progPasses-target').textContent = teamDNA.progPasses;
+                    document.getElementById('list-pressing-target').textContent = teamDNA.pressing;
+
+
+                    updateSuitability();
+                    updateComparisonChart();
+                    updateShortlistView();
+                    updateExecutiveSummary();
+                    refreshHUD('DNA profile synced from cloud.');
+
+                } else {
+                    console.log("No saved DNA found, using default profile.");
+                }
+            }, (error) => {
+                console.error("Error fetching DNA:", error);
+            });
+        }
+        
+        /** Manages the visual state of the tag buttons. */
+        function selectTag(type, element) {
+            selectedTagType = type;
+            // Deselect all buttons
+            document.querySelectorAll('#tag-buttons-container button').forEach(btn => {
+                btn.classList.remove('active', 'bg-indigo-600', 'text-white');
+                btn.classList.add('bg-gray-700', 'text-gray-300');
+            });
+            // Select the clicked button
+            element.classList.add('active', 'bg-indigo-600', 'text-white');
+            element.classList.remove('bg-gray-700', 'text-gray-300');
+        }
+
+        /** Manages the visual state of the location zones. */
+        function selectLocation(zone, element) {
+            selectedLocationZone = zone;
+            document.getElementById('selected-zone-display').textContent = zone;
+            // Deselect all zones
+            document.querySelectorAll('.pitch-zone').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            // Select the clicked zone
+            element.classList.add('active');
+        }
+
+
+        /** Saves a new qualitative video tag to Firestore or local memory (offline). */
+        async function saveVideoTag() {
+            const selectedPlayerId = document.getElementById('player-select').value;
+            const player = samplePlayers.find(p => p.id == selectedPlayerId);
+            const tagNote = document.getElementById('tag-note').value.trim();
+            const statusEl = document.getElementById('tag-status');
+            const videoPlayer = document.getElementById('video-player');
+
+            if (!player) {
+                statusEl.textContent = "Error: Select a player first.";
+                return;
+            }
+            if (!selectedTagType) {
+                statusEl.textContent = "Error: Select an action type button.";
+                return;
+            }
+            if (!selectedLocationZone) { // Location validation
+                statusEl.textContent = "Error: Select a location zone on the pitch.";
+                return;
+            }
+            if (videoPlayer.readyState < 2) {
+                 statusEl.textContent = "Error: Please load a video before tagging.";
+                 return;
+            }
+            // Get timestamp
+            const timeSeconds = videoPlayer.currentTime.toFixed(1);
+            const formattedTime = formatTime(videoPlayer.currentTime);
+
+            const tagPayload = {
+                playerId: player.id,
+                playerName: player.name,
+                videoName: currentVideoName,
+                tagType: selectedTagType,
+                locationZone: selectedLocationZone,
+                note: tagNote,
+                timeSeconds,
+                formattedTime,
+                timestamp: new Date().toISOString()
+            };
+
+            const persistLocally = () => {
+                cacheLocalTag(player.id, tagPayload);
+                currentVideoTags = getLocalTags(player.id);
+                const tagsOutput = document.getElementById('logged-tags-output');
+                renderTagsList(tagsOutput, currentVideoTags);
+                if (currentView === 'qualitative-insights-view') {
+                    analyzeTags(currentVideoTags, player.id);
+                }
+                refreshHUD('Qualitative tag cached locally.');
+                statusEl.textContent = `Tag cached at ${formattedTime} in Zone ${selectedLocationZone}.`;
+            };
+
+            const tagsColRef = window.db && window.userId
+                ? window.collection(window.db, `artifacts/${window.appId}/users/${window.userId}/${TAGS_COLLECTION}`)
+                : null;
+            
+            try {
+                if (!tagsColRef) {
+                    persistLocally();
+                } else {
+                    await window.addDoc(tagsColRef, tagPayload);
+                    statusEl.textContent = `Tag Logged at ${formattedTime} in Zone ${selectedLocationZone}!`;
+                    refreshHUD('Qualitative tag logged.');
+                }
+                
+                // Clear state after successful save
+                selectedTagType = "";
+                selectedLocationZone = "";
+                document.getElementById('tag-note').value = "";
+                document.getElementById('selected-zone-display').textContent = 'None';
+                
+                // Clear active states on buttons/zones
+                document.querySelectorAll('#tag-buttons-container button').forEach(btn => {
+                    btn.classList.remove('active', 'bg-indigo-600', 'text-white');
+                    btn.classList.add('bg-gray-700', 'text-gray-300');
+                });
+                document.querySelectorAll('.pitch-zone').forEach(btn => {
+                    btn.classList.remove('active');
+                });
+                
+                // The onSnapshot listener in loadVideoTags will automatically update the UI
+            } catch (e) {
+                console.error("Error logging tag:", e);
+                persistLocally();
+                setHUDStatus('Cloud unavailable — tag stored locally.');
+            } finally {
+                setTimeout(() => statusEl.textContent = '', 3000);
+            }
+        }
+        
+        /** Loads and displays all video tags for the currently selected player. */
+        function loadVideoTags(playerId, analyze = false) {
+            const tagsOutput = document.getElementById('logged-tags-output');
+            if (!tagsOutput) return;
+            tagsOutput.innerHTML = '<p class="text-sm text-gray-500 italic">Loading tags...</p>';
+            currentVideoTags = [];
+            
+            if (playerId == 0) {
+                tagsOutput.innerHTML = '<p class="text-sm text-gray-400 italic">No tags logged for this player yet.</p>';
+                analyzeTags(); // Clear summary view
+                refreshHUD();
+                return;
+            }
+
+            if (!window.db || !window.userId) {
+                const localTags = getLocalTags(playerId);
+                currentVideoTags = localTags;
+                renderTagsList(tagsOutput, localTags);
+                if (analyze || currentView === 'qualitative-insights-view') {
+                    analyzeTags(localTags, playerId);
+                }
+                refreshHUD();
+                return;
+            }
+            
+            const tagsColRef = window.collection(window.db, `artifacts/${window.appId}/users/${window.userId}/${TAGS_COLLECTION}`);
+            // Query tags for the specific player ID
+            const q = window.query(
+                tagsColRef, 
+                window.where("playerId", "==", parseInt(playerId))
+            );
+
+            window.onSnapshot(q, (snapshot) => {
+                currentVideoTags = [];
+                const fetchedTags = [];
+                snapshot.forEach((doc) => {
+                    fetchedTags.push(doc.data());
+                });
+                currentVideoTags = fetchedTags;
+                renderTagsList(tagsOutput, fetchedTags);
+                console.log(`Loaded ${currentVideoTags.length} tags for player ${playerId}.`);
+                
+                // Analyze tags if called from a view where analysis is needed
+                if (analyze || currentView === 'qualitative-insights-view') {
+                    analyzeTags(currentVideoTags, playerId);
+                }
+                refreshHUD();
+            }, (error) => {
+                console.error("Error fetching tags:", error);
+                tagsOutput.innerHTML = '<p class="text-sm text-red-400">Error loading tags.</p>';
+                analyzeTags(); // Clear summary view on error
+                refreshHUD('Unable to load qualitative tags.');
+            });
+        }
+
+        /** NEW: Processes raw tags into summary statistics for the Qualitative Insights View. */
+        function analyzeTags(tags = [], playerId = null) {
+            const player = samplePlayers.find(p => p.id == playerId);
+            const playerName = player ? player.name : 'No Player Selected';
+
+            let positiveCount = 0;
+            let negativeCount = 0;
+            const zoneCounts = {};
+            const tagTypeCounts = {};
+            const uniqueVideos = new Set();
+            
+            tags.forEach(tag => {
+                // 1. Ratio Calculation
+                if (POSITIVE_TAGS.includes(tag.tagType)) {
+                    positiveCount++;
+                } else {
+                    negativeCount++;
+                }
+                
+                // 2. Zone Counts (Hotspots)
+                zoneCounts[tag.locationZone] = (zoneCounts[tag.locationZone] || 0) + 1;
+                
+                // 3. Tag Type Frequency
+                tagTypeCounts[tag.tagType] = (tagTypeCounts[tag.tagType] || 0) + 1;
+
+                // 4. Unique Videos
+                uniqueVideos.add(tag.videoName);
+            });
+
+            const totalTags = tags.length;
+            const neutralCount = totalTags - positiveCount - negativeCount;
+            const positiveRatio = totalTags > 0 ? ((positiveCount / totalTags) * 100).toFixed(1) : 'N/A';
+
+            // --- Update UI for Qualitative Insights View ---
+            document.getElementById('summary-player-name').textContent = playerName;
+            document.getElementById('summary-total-tags').textContent = totalTags;
+            document.getElementById('summary-unique-videos').textContent = uniqueVideos.size;
+            document.getElementById('summary-dna-status').textContent = `${teamDNA.xT}/${teamDNA.progPasses}/${teamDNA.pressing}`;
+
+            // Ratio Analysis
+            const ratioEl = document.getElementById('summary-positive-ratio');
+            const breakdownEl = document.getElementById('summary-ratio-breakdown');
+            
+            if (totalTags > 0) {
+                ratioEl.textContent = `${positiveRatio}% Positive`;
+                ratioEl.className = ratioEl.className.split(' ').filter(c => !c.startsWith('text-')).join(' '); // Clear old color
+                if (positiveRatio >= 70) ratioEl.classList.add('text-green-400');
+                else if (positiveRatio >= 40) ratioEl.classList.add('text-yellow-400');
+                else ratioEl.classList.add('text-red-400');
+
+                breakdownEl.textContent = `Breakdown: ${positiveCount} Positive, ${negativeCount} Negative, ${neutralCount} Neutral.`;
+            } else {
+                ratioEl.textContent = 'N/A';
+                breakdownEl.textContent = 'Breakdown: 0 Positive, 0 Negative, 0 Neutral. Start tagging videos!';
+                ratioEl.classList.add('text-gray-400');
+            }
+
+            // Hotspots
+            const sortedZones = Object.entries(zoneCounts).sort(([, a], [, b]) => b - a).slice(0, 3);
+            const hotspotsEl = document.getElementById('summary-hotspots');
+            hotspotsEl.innerHTML = '';
+            
+            if (sortedZones.length > 0) {
+                sortedZones.forEach(([zone, count]) => {
+                    hotspotsEl.innerHTML += `<p class="text-sm text-gray-300">Zone <span class="font-bold text-yellow-400">${zone}</span>: ${count} tags (${(count / totalTags * 100).toFixed(1)}%)</p>`;
+                });
+            } else {
+                hotspotsEl.innerHTML = '<p class="text-sm text-gray-400">No zone data available.</p>';
+            }
+
+            // Tag Type Frequency (Table/List)
+            const sortedTagsByType = Object.entries(tagTypeCounts).sort(([, a], [, b]) => b - a);
+            const frequencyEl = document.getElementById('summary-tag-type-frequency');
+            frequencyEl.innerHTML = '';
+            
+            if (sortedTagsByType.length > 0) {
+                 sortedTagsByType.forEach(([type, count]) => {
+                    const isPositive = POSITIVE_TAGS.includes(type);
+                    const colorClass = isPositive ? 'bg-green-600' : 'bg-red-600';
+                    frequencyEl.innerHTML += `
+                        <div class="flex justify-between items-center p-2 border-b border-gray-600 last:border-b-0">
+                            <span class="text-gray-200">${type}</span>
+                            <span class="px-3 py-1 rounded-full text-xs font-bold text-white ${colorClass}">${count}</span>
+                        </div>
+                    `;
+                 });
+            } else {
+                 frequencyEl.innerHTML = '<p class="text-gray-400">No tags to display.</p>';
+            }
+        }
+
+        // --- 2. Core R-AISS Logic (DNA Update, Suitability, Charting) ---
+
+        /** Updates the Team DNA state and recalculates suitability. */
+        function updateDNA(metric, value) {
+            teamDNA[metric] = parseInt(value);
+            document.getElementById(`${metric}-target-value`).textContent = value;
+            
+            // Update DNA display across all views
+            document.getElementById('comp-xt-target').textContent = teamDNA.xT;
+            document.getElementById('comp-progPasses-target').textContent = teamDNA.progPasses;
+            document.getElementById('comp-pressing-target').textContent = teamDNA.pressing;
+            document.getElementById('list-xt-target').textContent = teamDNA.xT;
+            document.getElementById('list-progPasses-target').textContent = teamDNA.progPasses;
+            document.getElementById('list-pressing-target').textContent = teamDNA.pressing;
+
+            if (currentView === 'analysis-view') {
+                updateSuitability();
+            } else if (currentView === 'comparison-view') {
+                updateComparisonChart();
+            } else if (currentView === 'shortlist-view') {
+                updateShortlistView();
+            }
+            updateExecutiveSummary();
+            refreshHUD();
+        }
+
+        /** Calculates the Suitability Score and updates the UI/Chart for the Analysis View. */
+        function updateSuitability() {
+            const selectedPlayerId = document.getElementById('player-select').value;
+            const player = samplePlayers.find(p => p.id == selectedPlayerId);
+            currentPlayerName = player ? player.name : 'Awaiting selection';
+
+            loadVideoTags(selectedPlayerId); 
+
+            if (!player) {
+                // Handle initial empty state gracefully
+                document.getElementById('player-xt').textContent = 'N/A';
+                document.getElementById('player-progPasses').textContent = 'N/A';
+                document.getElementById('player-pressing').textContent = 'N/A';
+                document.getElementById('suitability-score').textContent = '0.0';
+                document.getElementById('suitability-text').textContent = 'Select a player to begin analysis.';
+                renderRadarChart('suitability-radar-chart', teamDNA, [], ['Player Performance']); // Pass empty array for players
+                document.getElementById('generate-report-btn').disabled = true;
+                updateExecutiveSummary();
+                refreshHUD('Select a player to begin analysis.');
+                return;
+            }
+            
+            const suitability = calculateSuitability(player).toFixed(1);
+
+            // 2. Update Player Stats Display
+            document.getElementById('player-xt').textContent = player.xT;
+            document.getElementById('player-progPasses').textContent = player.progPasses;
+            document.getElementById('player-pressing').textContent = player.pressing;
+
+            // 3. Update Suitability Score Card
+            document.getElementById('suitability-score').textContent = suitability;
+            let suitabilityText = '';
+            if (suitability >= 8.5) {
+                suitabilityText = 'ELITE TACTICAL FIT: Highly suited to your DNA!';
+            } else if (suitability >= 7.0) {
+                suitabilityText = 'STRONG FIT: Requires minor adaptation training.';
+            } else if (suitability >= 5.0) {
+                suitabilityText = 'MODERATE FIT: Significant tactical coaching needed.';
+            } else {
+                suitabilityText = 'LOW FIT: Tactical mismatch, high risk.';
+            }
+            document.getElementById('suitability-text').textContent = suitabilityText;
+            document.getElementById('suitability-score-card').className = `text-center p-6 rounded-xl text-white shadow-xl transform transition duration-500 hover:scale-[1.02] ${suitability >= 7.0 ? 'bg-green-600' : suitability >= 5.0 ? 'bg-yellow-600' : 'bg-red-600'}`;
+            
+            // 4. Update Radar Chart
+            renderRadarChart('suitability-radar-chart', teamDNA, [player], [player.name]);
+            document.getElementById('generate-report-btn').disabled = false;
+            updateExecutiveSummary(player, suitability);
+            refreshHUD('Player context updated.');
+        }
+
+        /** Updates the UI/Chart for the Comparison View. */
+        function updateComparisonChart() {
+            const idA = document.getElementById('player-select-A').value;
+            const idB = document.getElementById('player-select-B').value;
+
+            const playerA = samplePlayers.find(p => p.id == idA);
+            const playerB = samplePlayers.find(p => p.id == idB);
+            
+            const playersToRender = [];
+            const playerLabels = [];
+
+            // Reset Summaries
+            document.getElementById('comp-name-A').textContent = 'N/A';
+            document.getElementById('comp-score-A').textContent = '0.0';
+            document.getElementById('comp-xt-A').textContent = 'N/A';
+            document.getElementById('comp-progPasses-A').textContent = 'N/A';
+            document.getElementById('comp-pressing-A').textContent = 'N/A';
+            
+            document.getElementById('comp-name-B').textContent = 'N/A';
+            document.getElementById('comp-score-B').textContent = '0.0';
+            document.getElementById('comp-xt-B').textContent = 'N/A';
+            document.getElementById('comp-progPasses-B').textContent = 'N/A';
+            document.getElementById('comp-pressing-B').textContent = 'N/A';
+            
+            if (playerA) {
+                playersToRender.push(playerA);
+                playerLabels.push(`${playerA.name} (A)`);
+                document.getElementById('comp-name-A').textContent = playerA.name;
+                document.getElementById('comp-score-A').textContent = calculateSuitability(playerA).toFixed(1);
+                document.getElementById('comp-xt-A').textContent = playerA.xT;
+                document.getElementById('comp-progPasses-A').textContent = playerA.progPasses;
+                document.getElementById('comp-pressing-A').textContent = playerA.pressing;
+            }
+            if (playerB) {
+                playersToRender.push(playerB);
+                playerLabels.push(`${playerB.name} (B)`);
+                document.getElementById('comp-name-B').textContent = playerB.name;
+                document.getElementById('comp-score-B').textContent = calculateSuitability(playerB).toFixed(1);
+                document.getElementById('comp-xt-B').textContent = playerB.xT;
+                document.getElementById('comp-progPasses-B').textContent = playerB.progPasses;
+                document.getElementById('comp-pressing-B').textContent = playerB.pressing;
+            }
+
+            renderRadarChart('comparison-radar-chart', teamDNA, playersToRender, playerLabels, true);
+        }
+
+        /** NEW: Renders the Dynamic Shortlist View */
+        function updateShortlistView() {
+            // 1. Calculate suitability for all players
+            const rankedPlayers = samplePlayers.map(player => ({
+                ...player,
+                suitability: calculateSuitability(player).toFixed(1)
+            }));
+            
+            // 2. Sort the players based on current sort criteria
+            sortPlayers(rankedPlayers);
+
+            // 3. Render the table
+            const tbody = document.getElementById('shortlist-table-body');
+            tbody.innerHTML = '';
+
+            rankedPlayers.forEach(player => {
+                const tr = document.createElement('tr');
+                tr.className = 'text-sm text-gray-300';
+                tr.innerHTML = `
+                    <td class="font-semibold text-white">${player.name}</td>
+                    <td class="font-extrabold text-lg ${player.suitability >= 7.0 ? 'text-green-400' : player.suitability >= 5.0 ? 'text-yellow-400' : 'text-red-400'}">${player.suitability}</td>
+                    <td>${player.xT}</td>
+                    <td>${player.progPasses}</td>
+                    <td>${player.pressing}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        
+        /** Sorts the Shortlist Data. Called when a column header is clicked. */
+        window.sortShortlist = function(column) {
+            if (currentSort.column === column) {
+                currentSort.direction = currentSort.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                currentSort.column = column;
+                currentSort.direction = column === 'suitability' ? 'desc' : 'asc'; // Default suitability to desc
+            }
+            
+            // Update UI icons
+            document.querySelectorAll('.sort-icon').forEach(icon => icon.textContent = '');
+            const iconElement = document.getElementById(`sort-${column}`);
+            if (iconElement) {
+                iconElement.textContent = currentSort.direction === 'asc' ? '▲' : '▼';
+            }
+
+            // Re-render the list
+            updateShortlistView();
+        }
+
+        /** Internal helper function to sort the list. */
+        function sortPlayers(players) {
+            players.sort((a, b) => {
+                let aVal = a[currentSort.column];
+                let bVal = b[currentSort.column];
+
+                if (currentSort.column === 'suitability') {
+                    aVal = parseFloat(aVal);
+                    bVal = parseFloat(bVal);
+                }
+
+                if (aVal < bVal) return currentSort.direction === 'asc' ? -1 : 1;
+                if (aVal > bVal) return currentSort.direction === 'asc' ? 1 : -1;
+                return 0;
+            });
+        }
+
+        /** Draws or updates the Radar Chart (General Renderer). */
+        function renderRadarChart(canvasId, targetDNA, players, playerLabels, isComparison = false) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            const labels = ['Expected Threat (xT)', 'Progressive Passes', 'Pressing Efficiency'];
+            
+            const datasets = [];
+
+            // 1. Target DNA Dataset (Always first)
+            datasets.push({
+                label: 'Team DNA Target',
+                data: [targetDNA.xT, targetDNA.progPasses, targetDNA.pressing],
+                fill: true,
+                backgroundColor: 'rgba(59, 130, 246, 0.2)', // Blue
+                borderColor: 'rgb(59, 130, 246)',
+                pointBackgroundColor: 'rgb(59, 130, 246)',
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: 'rgb(59, 130, 246)',
+                borderWidth: 2
+            });
+
+            // 2. Player Datasets
+            players.forEach((player, index) => {
+                // FIX: Check if the player object is valid before trying to access properties
+                if (!player) {
+                    return; 
+                }
+
+                let color, bgColor;
+                if (isComparison && index === 0) { // Player A (Green)
+                    color = 'rgb(16, 185, 129)'; 
+                    bgColor = 'rgba(16, 185, 129, 0.2)';
+                } else if (isComparison && index === 1) { // Player B (Red/Reddish Orange)
+                    color = 'rgb(239, 68, 68)'; // Red 500
+                    bgColor = 'rgba(239, 68, 68, 0.2)'; 
+                } else { // Single Analysis Player (Green)
+                    color = 'rgb(16, 185, 129)'; 
+                    bgColor = 'rgba(16, 185, 129, 0.2)';
+                }
+
+                datasets.push({
+                    label: playerLabels[index],
+                    data: [player.xT, player.progPasses, player.pressing],
+                    fill: true,
+                    backgroundColor: bgColor,
+                    borderColor: color,
+                    pointBackgroundColor: color,
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: color,
+                    borderWidth: 2
+                });
+            });
+
+
+            const data = { labels: labels, datasets: datasets };
+            
+            // Manage chart instances based on canvas ID
+            let chartInstance = (canvasId === 'suitability-radar-chart') ? radarChartInstance : comparisonChartInstance;
+            
+            const config = {
+                type: 'radar',
+                data: data,
+                options: {
+                    responsive: true,
+                    scales: {
+                        r: {
+                            angleLines: { display: true, color: 'rgba(255, 255, 255, 0.2)' },
+                            suggestedMin: 0,
+                            suggestedMax: 10,
+                            pointLabels: { font: { size: 12, weight: 'bold' }, color: '#cbd5e1' },
+                            ticks: { stepSize: 2, z: 1, color: '#94a3b8', backdropColor: '#1e293b' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'top', labels: { color: '#f1f5f9' } },
+                        title: { display: true, text: isComparison ? 'Triple Threat Comparison' : 'Performance vs. DNA Fit', font: { size: 16 }, color: '#f1f5f9' }
+                    }
+                }
+            };
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+            
+            if (canvasId === 'suitability-radar-chart') {
+                radarChartInstance = new Chart(ctx, config);
+            } else {
+                comparisonChartInstance = new Chart(ctx, config);
+            }
+        }
+        
+        /** NEW: Updates the one-sentence Executive Summary */
+        function updateExecutiveSummary(player = null, suitability = null) {
+            const summaryEl = document.getElementById('executive-summary-text');
+            const diagnosis = document.getElementById('midfield-diagnosis').value;
+            
+            if (!player || player.id == 0) {
+                summaryEl.textContent = "Select a player and define your struggle diagnosis to generate a one-sentence summary of this player's suitability as a midfield solution.";
+                return;
+            }
+            
+            const name = player.name;
+            const suitabilityText = suitability >= 7.0 ? 'strong' : suitability >= 5.0 ? 'moderate' : 'low';
+            
+            let focus = '';
+            if (diagnosis.includes('Verticality/Creativity')) {
+                focus = name + ' is an excellent candidate to solve this issue due to his high xT (' + player.xT + ') and progressive passing.';
+            } else if (diagnosis.includes('Build-Up')) {
+                focus = name + ' shows good potential to improve build-up security (xT: ' + player.xT + ') but his medium pressing score might expose weaknesses.';
+            } else if (diagnosis.includes('Overrun in Transition')) {
+                focus = name + ' is a high-level solution to being overrun, boasting elite pressing efficiency (' + player.pressing + ') and a solid overall fit.';
+            } else {
+                focus = name + ' presents a ' + suitabilityText + ' overall suitability score of ' + suitability + ' to fit the core tactical DNA.';
+            }
+
+            summaryEl.textContent = `Verdict on ${name} (${suitability}/10 Suitability): ${focus}`;
+        }
+
+
+        // --- 3. Gemini AI Report Generation ---
+
+        /** Generates the custom AI scouting report by calling the Gemini API. */
+        async function generateAIReport() {
+            const selectedPlayerId = document.getElementById('player-select').value;
+            const player = samplePlayers.find(p => p.id == selectedPlayerId);
+            const suitabilityScore = document.getElementById('suitability-score').textContent;
+            const reportOutput = document.getElementById('ai-report-output');
+            const loadingOverlay = document.getElementById('ai-loading-overlay');
+            const citationLinks = document.getElementById('citation-links');
+            const midfieldDiagnosis = document.getElementById('midfield-diagnosis').value; // NEW
+
+            if (!player) {
+                reportOutput.innerHTML = '<p class="text-red-500 font-semibold">Please select a player before generating a report.</p>';
+                return;
+            }
+
+            // Disable button and show loading
+            document.getElementById('generate-report-btn').disabled = true;
+            reportOutput.innerHTML = '';
+            citationLinks.innerHTML = '';
+            loadingOverlay.style.display = 'flex';
+            setHUDStatus('Generating AI suitability brief...');
+
+            const playerStats = `Player: ${player.name} (Suitability Score: ${suitabilityScore}/10)\n`;
+            const stats = `xT/90: ${player.xT}, Progressive Passes/90: ${player.progPasses}, Pressing Efficiency: ${player.pressing}`;
+            const targetStats = `Target DNA: xT/90: ${teamDNA.xT}, Progressive Passes/90: ${teamDNA.progPasses}, Pressing Efficiency: ${teamDNA.pressing}`;
+            
+            // --- SIMULATED PYTHON CLEANING/PROCESSING STEP ---
+            // Aggregate Tags (Simulated Python analysis is performed here)
+            const summary = {};
+            currentVideoTags.forEach(tag => {
+                summary[tag.tagType] = (summary[tag.tagType] || 0) + 1;
+            });
+            const tagSummaryString = Object.entries(summary).map(([type, count]) => `${type}: ${count}`).join(', ');
+
+            const sortedTags = [...currentVideoTags].sort((a, b) => a.timeSeconds - b.timeSeconds);
+            const tagsSummary = sortedTags.length > 0
+                ? "Qualitative Tags Logged (Cleaned/Time-Sorted):\n" + sortedTags.map(t => 
+                    `- [${t.formattedTime}] [${t.locationZone}/${t.tagType}]: ${t.note} (Video: ${t.videoName})`
+                  ).join('\n')
+                : "Qualitative Tags Logged: None. The analysis relies solely on statistical data and DNA comparison.";
+
+            // Define the System Instruction for the AI's persona
+            const systemPrompt = `You are a world-class football technical director using a cutting-edge AI system (R-AISS). Your primary goal is to address the specific 'Midfield Struggle Diagnosis' provided. Analyze the player's performance against the Team DNA Target. IMPORTANT: You must explicitly state how this player's metrics (xT, Progressive Passes, Pressing Efficiency) and Qualitative Tags (location/timing) serve as the solution to the diagnosed problem. Provide a single, detailed, and professional scouting report in Markdown format. The report must contain three mandatory sections: 'Suitability Summary (Integrated)', 'Actionable Gap Analysis & Directives', and 'Tactical Fit & Role Projection'. Use the scores, location zones, and the tags to justify all statements.`;
+            
+            const userQuery = `Analyze the following player against the team's tactical DNA.
+MIDFIELD STRUGGLE DIAGNOSIS: ${midfieldDiagnosis}
+${playerStats}
+Player Performance: ${stats}
+Team DNA Target: ${targetStats}
+
+---
+TAG AGGREGATION: ${tagSummaryString}
+---
+RAW TAGS FOR CONTEXT:
+${tagsSummary}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }], // Use Google Search for general context and grounding
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            // Use exponential backoff for the fetch request
+            const maxRetries = 5;
+            let currentDelay = 1000;
+
+            let reportGenerated = false;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && i < maxRetries - 1) {
+                            // Too many requests, retry after delay
+                            console.warn(`Rate limit hit. Retrying in ${currentDelay / 1000}s...`);
+                            await new Promise(resolve => setTimeout(resolve, currentDelay));
+                            currentDelay *= 2; // Exponential backoff
+                            continue;
+                        } else {
+                            throw new Error(`API call failed with status: ${response.status}`);
+                        }
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        // 1. Extract the generated text
+                        const text = candidate.content.parts[0].text;
+                        reportOutput.innerHTML = marked.parse(text); // Use marked to render markdown
+                        reportGenerated = true;
+
+                        // 2. Extract grounding sources
+                        let sources = [];
+                        const groundingMetadata = candidate.groundingMetadata;
+                        if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                            sources = groundingMetadata.groundingAttributions
+                                .map(attribution => ({ uri: attribution.web?.uri, title: attribution.web?.title }))
+                                .filter(source => source.uri && source.title);
+                        }
+
+                        if (sources.length > 0) {
+                            citationLinks.innerHTML = '<strong>Citations:</strong> ' + sources.map((s, index) => 
+                                `<a href="${s.uri}" target="_blank" class="text-indigo-500 hover:text-indigo-300 underline mx-1">Source ${index + 1}</a> (${s.title})`
+                            ).join(' | ');
+                        }
+
+                        break; // Success, exit loop
+                    } else {
+                         throw new Error("API response structure invalid or content missing.");
+                    }
+                } catch (error) {
+                    console.error("Gemini API Error:", error);
+                    reportOutput.innerHTML = `<p class="text-red-400 font-semibold">Error: Failed to generate report. ${error.message}</p>`;
+                    setHUDStatus('AI report failed — see console.');
+                    break; // Do not retry on non-429 errors or after max retries
+                }
+            }
+            // Re-enable button and hide loading
+            loadingOverlay.style.display = 'none';
+            document.getElementById('generate-report-btn').disabled = false;
+            if (reportGenerated) {
+                setHUDStatus('AI report ready for review.');
+            }
+        }
+
+        // Load marked library for markdown parsing
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
+        document.head.appendChild(script);
+    </script>
+</body>
+</html>

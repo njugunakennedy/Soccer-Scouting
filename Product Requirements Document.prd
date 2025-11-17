@@ -1,0 +1,139 @@
+Product Requirements Document: Revolutionary AI Scouting System (R-AISS)
+
+1. Introduction
+
+The Revolutionary AI Scouting System (R-AISS) is now specialized for Midfield Remedial Recruitment. It is designed to move modern football scouting beyond statistical similarity toward Tactical Suitability and Actionable Development Planning. The system's core innovation is its ability to quantify a club's tactical needs ("Team DNA") and compare it against a player's performance in high-leverage, context-rich advanced metrics, integrating human qualitative analysis directly into the machine-generated report.
+
+2. Goals
+
+Primary Goal (Niche): Provide a definitive candidate solution by directly linking a player's Suitability Score and data profile to a predefined Midfield Struggle Diagnosis.
+
+Secondary Goal: Provide scouts and coaches with AI-generated, actionable reports that detail a player's projected integration and required training adjustments to solve the team's tactical weaknesses.
+
+Innovation: Center the analysis on Expected Threat (xT), Progressive Passes, and Pressing Efficiency, augmented by precise Video Action Tagging.
+
+3. Core Features & Requirements
+
+3.1. Team DNA Profiler (Input)
+
+Requirement: Allow the user (Scout/Coach) to define the ideal profile for a position using weighted sliders (1-10) for the three key advanced metrics.
+
+Metrics:
+
+Expected Threat (xT) / 90: Measures decision-making quality and vision.
+
+Progressive Passes / 90: Measures line-breaking ability and forward intent.
+
+Pressing Efficiency: Measures defensive work rate and tactical compliance.
+
+Data Persistence: The defined Team DNA must be saved and retrieved via Firestore.
+
+3.2. Midfield Struggle Diagnosis (New Niche Input)
+
+Requirement: The user must select a specific tactical problem the current team faces in the midfield (e.g., "Lack of Verticality/Creativity," "Easily Overrun in Transition").
+
+Impact: This diagnosis is passed directly to the AI to prioritize the report's focus on the solution.
+
+3.3. Qualitative Video Tagging (Input)
+
+Requirement: Allow the user to load a local video file and log specific, time-stamped actions for the selected player's location.
+
+Features:
+
+Pitch Map Tagger: Use an interactive 3x3 pitch map to capture location alongside the tag.
+
+Time Stamping: Capture the exact video currentTime when the tag button is pressed.
+
+Tag Persistence: Store the tag type, location zone, note, timestamp, and video source name via Firestore, linked to the player.
+
+Workflow: Simulated backend Python processing will clean, sort, and aggregate these tags before they are passed to the AI.
+
+3.4. Tag Frequency Analyzer (Qualitative Insights View)
+
+Requirement: A dedicated view to display aggregated qualitative data for the currently selected player.
+
+Features:
+
+Positive/Negative Ratio: Calculate the ratio of user-defined positive tags vs. negative tags.
+
+Zone Hotspots: List the top positional zones where tags were recorded, showing frequency and percentage.
+
+Tag Type Frequency: Show a breakdown of all individual tag types logged.
+
+3.5. Dynamic Shortlist (Global Ranking View)
+
+Requirement: A dedicated view that automatically calculates the Suitability Score for all candidates against the active Team DNA.
+
+Features:
+
+Sortable Table: Display all players, sortable by Name, Suitability Score, xT, Progressive Passes, and Pressing Efficiency.
+
+Suitability Ranking: Default sort by Suitability Score (descending).
+
+3.6. Suitability Engine (Calculation)
+
+Requirement: Calculate a single, numerical Suitability Score between the defined Team DNA Vector ($\mathbf{T}$) and the selected player's Performance Vector ($\mathbf{P}$).
+
+Formula (Simplified): A weighted Euclidean distance calculation will be used to measure the "gap" between the Player's vector and the Target vector. A lower gap results in a higher suitability score.
+
+Visualization: Display the player's performance vs. the Team DNA target on a Radar Chart.
+
+3.7. AI-Powered Suitability Report (Output)
+
+Requirement: A dedicated module that uses the Gemini API to generate a qualitative report based on the suitability calculation, the aggregated qualitative data (Tag Frequency), and crucially, the Midfield Struggle Diagnosis.
+
+Report Content (Mandatory):
+
+Suitability Summary (Integrated Solution): Narrative assessment of tactical fit, explicitly stating how the player is the solution to the Midfield Struggle Diagnosis.
+
+Actionable Gap Analysis & Directives: Specific, measurable training instructions derived from the largest differences between $\mathbf{P}$ and $\mathbf{T}$, referencing specific time-stamped tags as evidence (e.g., "Review clip at 05:45").
+
+Tactical Fit & Role Projection: Contextual reference to established player types and projected development pathway.
+
+4. Technical Specifications
+
+Component
+
+Technology
+
+Rationale
+
+Frontend/UI
+
+HTML5 / JavaScript / Tailwind CSS
+
+Single-file, rapid, and responsive deployment.
+
+Data Storage
+
+Firebase Firestore
+
+Real-time, authenticated persistence for Team DNA profiles and saved reports.
+
+Advanced Metrics
+
+Sampled (Hardcoded JSON)
+
+Simulates the ingestion of proprietary data (FBRef, WyScout, StatsBomb).
+
+AI/LLM
+
+Gemini 2.5 Flash
+
+Used for generating narrative, context-aware, and actionable reports based on structured statistical input and human tags.
+
+Visualization
+
+Chart.js
+
+For clear visualization of the Suitability Radar Chart.
+
+5. Success Criteria
+
+Niche Focus: The AI Report must clearly and directly address the Midfield Struggle Diagnosis.
+
+Data Integration: The AI report must explicitly use the time-stamped qualitative tags to enrich or qualify the quantitative suitability score.
+
+Suitability Score: Must accurately reflect a player's match to the defined Team DNA profile.
+
+Data Integrity: All data must persist across sessions via Firestore.
